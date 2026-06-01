@@ -2,18 +2,10 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate, useParams } from "react-router-dom";
 import { api, SUBJECT_LABELS } from "@/lib/api";
 import { toast } from "sonner";
-import {
-  Lock,
-  Unlock,
-  Flag,
-  Camera,
-  User,
-  Circle,
-  FileText,
-  Pencil,
-  HelpCircle,
-  Settings,
-} from "lucide-react";
+
+function pad(n) {
+  return n.toString().padStart(2, "0");
+}
 
 export default function ExamTake() {
   const { attemptId } = useParams();
@@ -21,19 +13,25 @@ export default function ExamTake() {
   const [exam, setExam] = useState(null);
   const [attempt, setAttempt] = useState(null);
   const [idx, setIdx] = useState(0);
-  // unlock key: "Q" for question, "0".."3" for options. Only one at a time.
-  const [unlocked, setUnlocked] = useState(null);
   const [secondsLeft, setSecondsLeft] = useState(0);
+  const [startTime, setStartTime] = useState(null);
+  const [endTime, setEndTime] = useState(null);
   const finishedRef = useRef(false);
+  const videoRef = useRef(null);
+  const streamRef = useRef(null);
+  const [camOk, setCamOk] = useState(false);
 
+  // Load attempt + exam
   useEffect(() => {
     api
       .get(`/exam/attempt/${attemptId}`)
       .then((r) => {
         setExam(r.data.exam);
         setAttempt(r.data.attempt);
-        const startedAt = new Date(r.data.attempt.started_at).getTime();
-        const endsAt = startedAt + r.data.exam.duration_minutes * 60 * 1000;
+        const startedAt = new Date(r.data.attempt.started_at);
+        setStartTime(startedAt);
+        const endsAt = new Date(startedAt.getTime() + r.data.exam.duration_minutes * 60 * 1000);
+        setEndTime(endsAt);
         const remaining = Math.max(0, Math.floor((endsAt - Date.now()) / 1000));
         setSecondsLeft(remaining);
       })
@@ -43,10 +41,27 @@ export default function ExamTake() {
       });
   }, [attemptId, navigate]);
 
-  // reset unlock when changing question
+  // Webcam
+  const requestCam = useCallback(async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      streamRef.current = stream;
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        await videoRef.current.play().catch(() => {});
+      }
+      setCamOk(true);
+    } catch (e) {
+      setCamOk(false);
+    }
+  }, []);
+
   useEffect(() => {
-    setUnlocked(null);
-  }, [idx]);
+    requestCam();
+    return () => {
+      if (streamRef.current) streamRef.current.getTracks().forEach((t) => t.stop());
+    };
+  }, [requestCam]);
 
   const finish = useCallback(async () => {
     if (finishedRef.current) return;
@@ -54,6 +69,7 @@ export default function ExamTake() {
     try {
       await api.post(`/exam/attempt/${attemptId}/finish`);
     } catch (e) {}
+    if (streamRef.current) streamRef.current.getTracks().forEach((t) => t.stop());
     navigate(`/exam/result/${attemptId}`);
   }, [attemptId, navigate]);
 
@@ -76,6 +92,7 @@ export default function ExamTake() {
   const current = exam?.questions?.[idx];
 
   const saveAnswer = async (selected_index) => {
+    if (!current) return;
     setAttempt((a) => ({
       ...a,
       answers: { ...(a?.answers || {}), [current.id]: selected_index },
@@ -88,36 +105,18 @@ export default function ExamTake() {
     } catch (e) {}
   };
 
-  const toggleMark = async () => {
-    if (!current) return;
-    const isMarked = attempt?.marked?.includes(current.id);
-    setAttempt((a) => ({
-      ...a,
-      marked: isMarked
-        ? a.marked.filter((m) => m !== current.id)
-        : [...(a.marked || []), current.id],
-    }));
-    try {
-      await api.post(`/exam/attempt/${attemptId}/answer`, {
-        question_id: current.id,
-        marked: !isMarked,
-      });
-    } catch (e) {}
-  };
-
-  const fmt = (s) => {
-    const h = Math.floor(s / 3600).toString().padStart(2, "0");
-    const m = Math.floor((s % 3600) / 60).toString().padStart(2, "0");
-    const ss = (s % 60).toString().padStart(2, "0");
-    return `${h}:${m}:${ss}`;
-  };
-
   const total = exam?.questions?.length || 0;
   const answered = attempt?.answers || {};
-  const marked = attempt?.marked || [];
 
-  // Build the cell numbers array (top navigation table)
-  const cells = useMemo(() => Array.from({ length: total }, (_, i) => i + 1), [total]);
+  const remainingObj = useMemo(() => {
+    const s = secondsLeft;
+    return {
+      days: Math.floor(s / 86400),
+      hours: Math.floor((s % 86400) / 3600),
+      minutes: Math.floor((s % 3600) / 60),
+      seconds: s % 60,
+    };
+  }, [secondsLeft]);
 
   if (!exam || !current) {
     return <div style={{ padding: 40 }}>Cargando examen...</div>;
@@ -134,197 +133,192 @@ export default function ExamTake() {
     if (window.confirm(msg)) finish();
   };
 
+  // Build grid with 32 cols
+  const cols = 32;
+  const rows = Math.ceil(total / cols);
+  const fmtTime = (d) =>
+    d ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : "--:--";
+
   return (
-    <div className="exam-shell">
-      {/* Left black icons sidebar */}
-      <div className="exam-sidebar" aria-hidden="true">
-        <div className="sidebar-icon"><User size={18} /></div>
-        <div className="sidebar-icon"><Circle size={18} /></div>
-        <div className="sidebar-icon"><FileText size={18} /></div>
-        <div className="sidebar-icon"><Pencil size={18} /></div>
-        <div className="sidebar-icon"><HelpCircle size={18} /></div>
-        <div className="sidebar-icon"><Settings size={18} /></div>
-        <div style={{ flex: 1 }} />
-        <div className="sidebar-icon"><Camera size={18} /></div>
-      </div>
+    <div className="ipn-shell">
+      {/* Blue header bar */}
+      <header className="ipn-topbar">
+        <div className="ipn-brand">
+          <div className="ipn-shield">IPN</div>
+          <div className="ipn-tools">
+            <span title="buscar">🔍</span>
+            <span title="copy">⧉</span>
+            <span title="search">🔎</span>
+          </div>
+        </div>
+        <div className="ipn-student-name" data-testid="student-header-name">
+          {(attempt?.student_name || "").toUpperCase()}
+        </div>
+      </header>
 
-      <div className="exam-main">
-        {/* Top fake URL bar */}
-        <div className="exam-url">https://evaluacionesonline.examenes.unam/exam</div>
-
-        {/* Top: cam + webcam help (decorative as in image) */}
-        <div className="exam-topbar" style={{ marginTop: 6 }}>
-          <div style={{ flex: 1 }} />
-          <div className="cam-box">
-            <div className="cam-thumb">
-              <div style={{ display: "flex", flexDirection: "column", gap: 6, alignItems: "center" }}>
-                <span style={{ fontSize: 10 }}>● REC 00:03</span>
-                <span style={{ fontSize: 10 }}>●●</span>
+      <main className="ipn-main">
+        {/* Top row: webcam + Examen info */}
+        <div className="ipn-info-row">
+          <div className="ipn-webcam">
+            <video
+              ref={videoRef}
+              autoPlay
+              muted
+              playsInline
+              data-testid="webcam-video"
+            />
+            {!camOk && (
+              <div className="ipn-webcam-fallback">
+                <span>Cámara desactivada</span>
+                <button onClick={requestCam} className="ipn-link-btn" data-testid="enable-cam-btn">
+                  Activar
+                </button>
               </div>
-              <div style={{ display: "flex", flexDirection: "column", gap: 6, alignItems: "center" }}>
-                <span style={{ fontSize: 10 }}>86%</span>
-                <span style={{ fontSize: 10 }}>86%</span>
-              </div>
+            )}
+          </div>
+          <div className="ipn-info-block">
+            <h1 className="ipn-title">Examen</h1>
+            <div className="ipn-info-line">
+              <span><b>Hora de inicio:</b> {fmtTime(startTime)}</span>
+              <span style={{ marginLeft: 24 }}><b>Hora en que termina:</b> {fmtTime(endTime)}</span>
             </div>
-            <div className="cam-help">
-              ¿Problemas con tu cámara web?
-              <br />
-              Da <a href="#cam">clic aquí</a> para reiniciar la cámara web
+            <div className="ipn-info-line" data-testid="time-remaining">
+              <b>Tiempo restante:</b>{" "}
+              <span style={{ marginLeft: 4 }}>
+                <b>{pad(remainingObj.days)}</b> días, <b>{pad(remainingObj.hours)}</b> horas,{" "}
+                <b>{pad(remainingObj.minutes)}</b> minutos, <b>{pad(remainingObj.seconds)}</b> segundos
+              </span>
+            </div>
+            <div className="ipn-info-help">
+              ¿Problemas con tu cámara web? Da{" "}
+              <a href="#cam" onClick={(e) => { e.preventDefault(); requestCam(); }}>click aquí</a>{" "}
+              para verificar tus dispositivos
             </div>
           </div>
         </div>
 
-        {/* Question navigation table */}
-        <table className="qnav-table" data-testid="qnav-table">
-          <tbody>
-            {(() => {
-              const cols = 24;
-              const rows = [];
-              for (let r = 0; r < Math.ceil(cells.length / cols); r++) {
-                rows.push(
-                  <tr key={r}>
-                    {Array.from({ length: cols }).map((_, c) => {
-                      const n = r * cols + c + 1;
-                      if (n > cells.length) return <td key={c} style={{ background: "#fafafa" }} />;
-                      const qid = exam.questions[n - 1].id;
-                      const isCurrent = idx === n - 1;
-                      const isAns = answered[qid] !== undefined;
-                      const isMark = marked.includes(qid);
-                      const cls = [
-                        isCurrent ? "current" : "",
-                        isAns ? "answered" : "",
-                        isMark ? "marked" : "",
-                      ]
-                        .filter(Boolean)
-                        .join(" ");
-                      return (
-                        <td
-                          key={c}
-                          className={cls}
-                          onClick={() => setIdx(n - 1)}
-                          data-testid={`qnav-cell-${n}`}
-                        >
-                          {n}
+        {/* Question number grid */}
+        <div className="ipn-qnav-wrap">
+          <table className="ipn-qnav" data-testid="qnav-table">
+            <tbody>
+              {(() => {
+                const out = [];
+                for (let r = 0; r < rows; r++) {
+                  const tds = [];
+                  // First cell of first row is a small info icon (as in image)
+                  for (let c = 0; c < cols; c++) {
+                    const n = r * cols + c + 1;
+                    if (r === 0 && c === 0) {
+                      tds.push(
+                        <td key={c} className="ipn-info-cell">
+                          <span title="info">ⓘ</span>
                         </td>
                       );
-                    })}
-                  </tr>
-                );
-              }
-              return rows;
-            })()}
-          </tbody>
-        </table>
-
-        {/* Subject title */}
-        <h2 className="subject-title" data-testid="subject-title">{subjectLabel}</h2>
-
-        {/* Question */}
-        <div className="question-row">
-          <div className="question-number">{idx + 1})</div>
-          <div style={{ flex: 1 }}>
-            {unlocked === "Q" ? (
-              <div className="question-text" data-testid="question-text">
-                {current.statement}
-              </div>
-            ) : (
-              <div
-                className="locked-block"
-                onClick={() => setUnlocked("Q")}
-                data-testid="unlock-question"
-              >
-                <Lock size={18} className="lock-ico" />
-                <span>Ver pregunta</span>
-              </div>
-            )}
-            {current.image_url && unlocked === "Q" && (
-              <img src={current.image_url} alt="" className="question-image" />
-            )}
-          </div>
+                      continue;
+                    }
+                    const num = n - (r === 0 ? 1 : 0); // shift first row by 1 because info cell
+                    // simpler: use n-1 indexing directly when not info cell
+                    const realN = r === 0 ? c : r * cols + c; // 1-based after the info cell
+                    const display = r === 0 ? c : (r * cols) + c - 1 + 1; // hmm easier: r*cols + c if no info shift
+                    // Let's simplify: place numbers 1..total over the entire grid except cell (0,0).
+                    const idxIn = r * cols + c - 1; // because (0,0) is info => first numbered cell is index 0 at (0,1)
+                    if (idxIn < 0) continue;
+                    if (idxIn >= total) {
+                      // Show "Fin" at exactly the next cell after last question
+                      if (idxIn === total) {
+                        tds.push(<td key={c} className="ipn-fin-cell">Fin</td>);
+                      } else {
+                        tds.push(<td key={c} className="ipn-empty-cell" />);
+                      }
+                      continue;
+                    }
+                    const q = exam.questions[idxIn];
+                    const isCurrent = idx === idxIn;
+                    const isAns = answered[q.id] !== undefined;
+                    const cls = [
+                      "ipn-num-cell",
+                      isCurrent ? "current" : "",
+                      isAns ? "answered" : "",
+                    ].filter(Boolean).join(" ");
+                    tds.push(
+                      <td
+                        key={c}
+                        className={cls}
+                        onClick={() => setIdx(idxIn)}
+                        data-testid={`qnav-cell-${idxIn + 1}`}
+                      >
+                        {idxIn + 1}
+                      </td>
+                    );
+                  }
+                  out.push(<tr key={r}>{tds}</tr>);
+                }
+                return out;
+              })()}
+            </tbody>
+          </table>
         </div>
 
-        {/* Options */}
-        <div className="options-list" data-testid="options-list">
-          {current.options.map((opt, oi) => {
-            const isOpen = unlocked === String(oi);
-            const isSelected = answered[current.id] === oi;
-            const letter = "ABCD"[oi];
-            return (
-              <div className="option-row" key={oi}>
-                <span
-                  className={`option-radio ${isSelected ? "checked" : ""}`}
-                  onClick={() => isOpen && saveAnswer(oi)}
-                  data-testid={`option-radio-${oi}`}
-                />
-                <span className="option-letter">{letter})</span>
-                {isOpen ? (
-                  <span
-                    className="option-text"
-                    data-testid={`option-text-${oi}`}
-                    onClick={() => saveAnswer(oi)}
-                    style={{ cursor: "pointer" }}
-                  >
-                    {opt}
-                  </span>
-                ) : (
-                  <span
-                    className="locked-block"
-                    onClick={() => setUnlocked(String(oi))}
-                    data-testid={`unlock-option-${oi}`}
-                  >
-                    <Lock size={16} className="lock-ico" />
-                    <span>Ver respuesta</span>
-                  </span>
-                )}
-              </div>
-            );
-          })}
-        </div>
+        {/* Question area */}
+        <section className="ipn-question-area">
+          <div className="ipn-subject-tag">{subjectLabel}</div>
+          <div className="ipn-question-statement" data-testid="question-statement">
+            <span style={{ fontWeight: 600, marginRight: 8 }}>{idx + 1})</span>
+            {current.statement}
+          </div>
+          {current.image_url && (
+            <img src={current.image_url} alt="" className="ipn-question-image" />
+          )}
+          <div className="ipn-options">
+            {current.options.map((opt, oi) => {
+              const isSelected = answered[current.id] === oi;
+              const letter = "ABCD"[oi];
+              return (
+                <label
+                  key={oi}
+                  className={`ipn-option ${isSelected ? "selected" : ""}`}
+                  onClick={() => saveAnswer(oi)}
+                  data-testid={`option-${oi}`}
+                >
+                  <span className={`ipn-radio ${isSelected ? "checked" : ""}`} />
+                  <span className="ipn-option-letter">{letter})</span>
+                  <span className="ipn-option-text">{opt}</span>
+                </label>
+              );
+            })}
+          </div>
+        </section>
 
-        {/* Bottom controls */}
-        <div className="exam-controls">
-          <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-            <button
-              className="btn-ghost"
-              onClick={() => setIdx((i) => Math.max(0, i - 1))}
-              data-testid="prev-btn"
-            >
-              ← Anterior
-            </button>
-            <button
-              className="btn-ghost"
-              onClick={() => setIdx((i) => Math.min(total - 1, i + 1))}
-              data-testid="next-btn"
-            >
-              Siguiente →
-            </button>
-            <button
-              className={`mark-btn ${marked.includes(current.id) ? "active" : ""}`}
-              onClick={toggleMark}
-              data-testid="mark-btn"
-            >
-              <Flag size={14} />
-              {marked.includes(current.id) ? "Marcada para revisar" : "Marcar para revisar"}
-            </button>
-          </div>
-          <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
-            <span
-              className={`timer-pill ${secondsLeft < 300 ? "warn" : ""}`}
-              data-testid="timer"
-            >
-              ⏱ {fmt(secondsLeft)}
-            </span>
-            <button
-              className="btn-dark"
-              style={{ width: "auto", padding: "10px 22px" }}
-              onClick={handleConfirmFinish}
-              data-testid="finish-btn"
-            >
-              Terminar examen
-            </button>
-          </div>
+        {/* Bottom nav */}
+        <div className="ipn-bottom-nav">
+          <button
+            className="ipn-btn"
+            onClick={() => setIdx((i) => Math.max(0, i - 1))}
+            disabled={idx === 0}
+            data-testid="prev-btn"
+          >
+            ← Anterior
+          </button>
+          <span className="ipn-progress">
+            Pregunta <b>{idx + 1}</b> de <b>{total}</b>
+          </span>
+          <button
+            className="ipn-btn"
+            onClick={() => setIdx((i) => Math.min(total - 1, i + 1))}
+            disabled={idx === total - 1}
+            data-testid="next-btn"
+          >
+            Siguiente →
+          </button>
+          <button
+            className="ipn-btn ipn-btn-primary"
+            onClick={handleConfirmFinish}
+            data-testid="finish-btn"
+          >
+            Terminar examen
+          </button>
         </div>
-      </div>
+      </main>
     </div>
   );
 }

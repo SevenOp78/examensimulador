@@ -413,6 +413,31 @@ async def seed_questions():
         logger.info(f"Seeded {len(DEFAULT_QUESTIONS)} default questions")
 
 
+@api_router.post("/demo/start")
+async def demo_start(body: dict):
+    """Quick demo: creates an attempt using ALL seeded questions."""
+    name = (body.get("student_name") or "Alumno demo").strip()
+    if not name:
+        name = "Alumno demo"
+    # Find or create a "demo" exam containing all seeded questions
+    demo = await db.exams.find_one({"is_demo": True})
+    if not demo:
+        seed_qs = await db.questions.find({"seed": True}, {"_id": 0}).to_list(2000)
+        exam = Exam(
+            title="Examen demo IPN/UNAM",
+            access_code="DEMO",
+            duration_minutes=180,
+            questions=[Question(**q) for q in seed_qs],
+        )
+        doc = exam.model_dump()
+        doc["is_demo"] = True
+        await db.exams.insert_one(doc)
+        demo = doc
+    attempt = Attempt(exam_id=demo["id"], student_name=name)
+    await db.attempts.insert_one(attempt.model_dump())
+    return {"attempt_id": attempt.id, "exam_id": demo["id"]}
+
+
 @api_router.get("/subjects")
 async def get_subjects():
     return [
