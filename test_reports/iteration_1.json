@@ -1,0 +1,35 @@
+{
+  "summary": "End-to-end testing of Examen UNAM platform. Backend (11/11 pytest) and Frontend (full student + admin flow) both pass. Single-unlock invariant on ExamTake verified working correctly.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "ExamCreate", "issues": ["Welcome toast 'Bienvenido profesor' visually overlaps with the 'Volver' (back) button in the top-right corner on the create-exam page; minor cosmetic z-index/positioning issue."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/backend_test.py", "/app/test_reports/pytest/pytest_results.xml"],
+  "action_items": [
+    "(Optional polish) Ensure the success toast does not overlap the 'Volver' button on the Crear nuevo examen header."
+  ],
+  "critical_code_review_comments": [
+    "server.py uses deprecated FastAPI @app.on_event('startup'/'shutdown'). Consider migrating to lifespan context for forward compatibility.",
+    "Seed routine guards on db.questions.count_documents({'seed': True}) == 0 — idempotent and safe.",
+    "Student attempt endpoint correctly strips correct_index (security verified).",
+    "Admin auth via static header x-admin-token (== ADMIN_PASSWORD) is simple but acceptable for single-teacher scope; for multi-user, consider JWT.",
+    "Exam access_code generation collision-safe (loops on duplicate). Good.",
+    "_id is excluded from all Mongo reads via projections. Good.",
+    "ExamTake.jsx (~330 lines) is borderline for size; readable for now."
+  ],
+  "updated_files": ["/app/backend/tests/backend_test.py", "/app/backend/tests/__init__.py"],
+  "success_rate": {"backend": "100% (11/11)", "frontend": "100% (all flows)"},
+  "test_credentials": "Admin password: profesor2026 (from /app/memory/test_credentials.md). Student: no creds, uses 6-char access code generated on exam creation.",
+  "seed_data_creation": "Backend auto-seeds 43 questions (7 subjects) on startup. Tests create/cleanup TEST_-prefixed exams.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Backend tests live at /app/backend/tests/backend_test.py and cover admin auth, question bank (>=40 seeded across 7 subjects), exam create with question_ids, get-by-code (valid/invalid), start attempt (name validation), strip correct_index from in-progress fetch, save answer + mark, idempotent finish, post-finish answer rejection, full result, admin results listing, and delete-exam cascading cleanup of attempts. Frontend critical flow: Home -> /admin -> dashboard -> create-exam -> back to dashboard with new access_code -> Home with code -> ExamStart (name) -> ExamTake (locked Q + 4 locked options) -> click 'Ver pregunta' unlocks Q -> click 'Ver respuesta' on option B re-locks Q and unlocks B (single-unlock invariant works) -> click option-radio-1 saves answer (qnav cell gets class 'answered') -> mark-btn toggles 'marked' class -> finish-btn -> /exam/result/{id} with score-hero rendered.",
+  "rca of the issue": "N/A - no bugs found."
+}
