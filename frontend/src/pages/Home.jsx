@@ -25,11 +25,7 @@ export default function Home() {
     <div className="landing-wrap">
       <div className="landing-card" data-testid="home-card">
         <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 18 }}>
-          <div style={{
-            width: 46, height: 46, borderRadius: 8, background: "#1d3a8a",
-            color: "#fff", display: "flex", alignItems: "center", justifyContent: "center",
-            fontWeight: 800, fontSize: 18, letterSpacing: 0.5
-          }}>IPN</div>
+          <img src="/ipn-logo.png" alt="IPN" style={{ height: 60, width: "auto" }} />
           <div>
             <div style={{ fontSize: 12, color: "#666", letterSpacing: 0.15, textTransform: "uppercase" }}>
               Simulador de admisión
