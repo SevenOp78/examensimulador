@@ -142,11 +142,15 @@ export default function ExamTake() {
   const colWidth = 360;
   const buildCol = (folio, xOffset) => `
     <g transform='rotate(-28 ${xOffset + 180} 120) translate(${xOffset} 0)' fill='%23000' font-family='Arial, sans-serif' font-size='13' font-weight='700'>
-      <text x='0' y='30'>${nameUpper} · ${folio}</text>
-      <text x='0' y='80'>${nameUpper} · ${folio}</text>
-      <text x='0' y='130'>${nameUpper} · ${folio}</text>
-      <text x='0' y='180'>${nameUpper} · ${folio}</text>
-      <text x='0' y='230'>${nameUpper} · ${folio}</text>
+      <text x='0' y='20'>${nameUpper} · ${folio}</text>
+      <text x='0' y='48'>${nameUpper} · ${folio}</text>
+      <text x='0' y='76'>${nameUpper} · ${folio}</text>
+      <text x='0' y='104'>${nameUpper} · ${folio}</text>
+      <text x='0' y='132'>${nameUpper} · ${folio}</text>
+      <text x='0' y='160'>${nameUpper} · ${folio}</text>
+      <text x='0' y='188'>${nameUpper} · ${folio}</text>
+      <text x='0' y='216'>${nameUpper} · ${folio}</text>
+      <text x='0' y='244'>${nameUpper} · ${folio}</text>
     </g>`;
   const wmSvg = `
     <svg xmlns='http://www.w3.org/2000/svg' width='${colWidth * 2}' height='260' viewBox='0 0 ${colWidth * 2} 260'>
