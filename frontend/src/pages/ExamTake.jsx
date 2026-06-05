@@ -129,17 +129,29 @@ export default function ExamTake() {
     return <div style={{ padding: 40 }}>Cargando examen...</div>;
   }
 
-  // Build a fake folio from the attempt id (stable per attempt)
-  const folio = "FOLIO-" + (attemptId || "00000000").replace(/-/g, "").slice(0, 10).toUpperCase();
-  const watermarkLabel = `${(attempt?.student_name || "ALUMNO").toUpperCase()} · ${folio}`;
-  // SVG-based repeating background: rotated text tile
+  // Build TWO fake folios from the attempt id (stable per attempt)
+  const rawId = (attemptId || "00000000").replace(/-/g, "");
+  // Folio numérico (solo dígitos), 10 dígitos
+  const numFolio =
+    "FOLIO " +
+    (rawId.replace(/[^0-9]/g, "") + "0000000000").slice(0, 10);
+  // Folio alfanumérico (mezcla)
+  const alphaFolio = "FOLIO-" + rawId.slice(0, 10).toUpperCase();
+  const nameUpper = (attempt?.student_name || "ALUMNO").toUpperCase();
+  // SVG-based repeating background: 2 columns side by side, each with a different folio
+  const colWidth = 360;
+  const buildCol = (folio, xOffset) => `
+    <g transform='rotate(-28 ${xOffset + 180} 120) translate(${xOffset} 0)' fill='%23000' font-family='Arial, sans-serif' font-size='13' font-weight='700'>
+      <text x='0' y='30'>${nameUpper} · ${folio}</text>
+      <text x='0' y='80'>${nameUpper} · ${folio}</text>
+      <text x='0' y='130'>${nameUpper} · ${folio}</text>
+      <text x='0' y='180'>${nameUpper} · ${folio}</text>
+      <text x='0' y='230'>${nameUpper} · ${folio}</text>
+    </g>`;
   const wmSvg = `
-    <svg xmlns='http://www.w3.org/2000/svg' width='360' height='180' viewBox='0 0 360 180'>
-      <g transform='rotate(-28 180 90)' fill='%23000' font-family='Arial, sans-serif' font-size='14' font-weight='700'>
-        <text x='0' y='40'>${watermarkLabel}</text>
-        <text x='0' y='90'>${watermarkLabel}</text>
-        <text x='0' y='140'>${watermarkLabel}</text>
-      </g>
+    <svg xmlns='http://www.w3.org/2000/svg' width='${colWidth * 2}' height='260' viewBox='0 0 ${colWidth * 2} 260'>
+      ${buildCol(numFolio, 0)}
+      ${buildCol(alphaFolio, colWidth)}
     </svg>`.replace(/\n/g, "").replace(/\s+</g, "<").trim();
   const wmUrl = `url("data:image/svg+xml;utf8,${encodeURIComponent(wmSvg)}")`;
 
@@ -178,7 +190,9 @@ export default function ExamTake() {
           </div>
         </div>
         <div className="ipn-student-name" data-testid="student-header-name">
-          {(attempt?.student_name || "").toUpperCase()}
+          <span className="ipn-folio-chip" data-testid="header-folio-num">{numFolio}</span>
+          <span className="ipn-folio-chip" data-testid="header-folio-alpha">{alphaFolio}</span>
+          <span>{nameUpper}</span>
         </div>
       </header>
 

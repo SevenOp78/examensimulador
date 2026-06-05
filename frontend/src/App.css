@@ -120,6 +120,21 @@
   font-weight: 600;
   color: #fff;
   opacity: 0.95;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ipn-folio-chip {
+  display: inline-block;
+  background: rgba(255,255,255,0.14);
+  border: 1px solid rgba(255,255,255,0.32);
+  color: #fff;
+  font-family: "Courier New", monospace;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  padding: 3px 8px;
+  border-radius: 4px;
+  font-weight: 700;
 }
 
 .ipn-main {
