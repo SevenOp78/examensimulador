@@ -129,6 +129,20 @@ export default function ExamTake() {
     return <div style={{ padding: 40 }}>Cargando examen...</div>;
   }
 
+  // Build a fake folio from the attempt id (stable per attempt)
+  const folio = "FOLIO-" + (attemptId || "00000000").replace(/-/g, "").slice(0, 10).toUpperCase();
+  const watermarkLabel = `${(attempt?.student_name || "ALUMNO").toUpperCase()} · ${folio}`;
+  // SVG-based repeating background: rotated text tile
+  const wmSvg = `
+    <svg xmlns='http://www.w3.org/2000/svg' width='360' height='180' viewBox='0 0 360 180'>
+      <g transform='rotate(-28 180 90)' fill='%23000' font-family='Arial, sans-serif' font-size='14' font-weight='700'>
+        <text x='0' y='40'>${watermarkLabel}</text>
+        <text x='0' y='90'>${watermarkLabel}</text>
+        <text x='0' y='140'>${watermarkLabel}</text>
+      </g>
+    </svg>`.replace(/\n/g, "").replace(/\s+</g, "<").trim();
+  const wmUrl = `url("data:image/svg+xml;utf8,${encodeURIComponent(wmSvg)}")`;
+
   const handleConfirmFinish = () => {
     const unanswered = total - Object.keys(answered).length;
     const msg =
@@ -145,7 +159,11 @@ export default function ExamTake() {
   return (
     <div className="ipn-shell">
       {/* Watermark layer */}
-      <div className="ipn-watermark" aria-hidden="true" />
+      <div
+        className="ipn-watermark"
+        aria-hidden="true"
+        style={{ backgroundImage: wmUrl }}
+      />
 
       {/* Blue header bar */}
       <header className="ipn-topbar">

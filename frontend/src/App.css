@@ -80,17 +80,14 @@
   isolation: isolate;
 }
 
-/* Watermark: tiled IPN logo behind everything */
+/* Watermark: tiled folio + student name behind everything */
 .ipn-watermark {
   position: fixed;
   inset: 0;
   z-index: 0;
   pointer-events: none;
-  background-image: url("https://customer-assets.emergentagent.com/job_university-exam-tool/artifacts/joqz0oa7_image.png");
   background-repeat: repeat;
-  background-size: 110px auto;
-  opacity: 0.045;
-  filter: grayscale(0.2);
+  opacity: 0.07;
 }
 
 .ipn-shell > *:not(.ipn-watermark) { position: relative; z-index: 1; }
