@@ -83,3 +83,8 @@ android-sdk/proyecto.zip
 proyecto.tar.gz
 .env
 proyecto.zip
+.env.*
+*.env
+credentials.json
+*.key
+.credentials
